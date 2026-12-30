@@ -117,6 +117,7 @@
   .btn.primary{background:var(--pink);color:#fff}
   .btn.ghost{background:#fff;color:var(--muted);border:1px solid var(--line)}
   .btn.danger{background:#fff;color:var(--red);border:1px solid #f2d2d2;flex:none;padding:13px 16px}
+  .secret{-webkit-text-security:disc} /* masked, but not type=password: phone keyboards hide their clipboard in password fields */
   .hint{font-size:11px;color:var(--muted);margin-top:4px}
   .sec{font-size:11px;font-weight:700;color:var(--pink-dark);text-transform:uppercase;letter-spacing:.5px;margin:20px 0 8px;display:flex;align-items:center;gap:8px}
   .sec::after{content:"";flex:1;height:1px;background:var(--line)}
@@ -457,7 +458,7 @@
 <script src="https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js" integrity="sha384-BzBxP10ZE72aitqj5UMmUsbKFliP/DZqA8Wq+BNNhlIJDGoEd1tpkMYXOg9+n6sB" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js" integrity="sha384-GJqSu7vueQ9qN0E9yLPb3Wtpd7OrgK8KmYzC8T1IysG1bcvxvIO4qtYR/D3A991F" crossorigin="anonymous"></script>
 <script>
-const APP_VERSION="2026.12.30"; // bump together with CACHE in sw.js when you change the app
+const APP_VERSION="2026.12.30b"; // bump together with CACHE in sw.js when you change the app
 /* ---------- data model ---------- */
 const CATEGORIES = ["Skincare","Makeup","Haircare","Fragrance","Body","Tools"];
 const SKIN_TYPES = ["Cleanser","Toner","Essence","Serum","Ampoule","Moisturizer / Cream",
@@ -1368,12 +1369,35 @@ function applyAiDates(d,by){ // "" when nothing was found
 function updateAiUI(){document.getElementById("ocrNameBtn").textContent=aiOn()?"✨ 智能识别 · Fill in from product photo":"🔎 Read product name from photo";}
 document.getElementById("aiFirst").innerHTML=Object.entries(AI_PROVIDERS).map(([p,P])=>`<option value="${p}">${P.label}</option>`).join("");
 document.getElementById("aiKeys").innerHTML=Object.entries(AI_PROVIDERS).map(([p,P])=>
-  `<div class="field"><label>${P.label} key <a href="${P.keys}" target="_blank" rel="noopener" style="float:right;font-size:11px;color:var(--pink-dark);font-weight:600;text-decoration:none">Get a key ↗</a></label><input type="password" id="aiKey_${p}" placeholder="${P.hint}" autocomplete="off" autocapitalize="off" spellcheck="false"></div>`).join("");
+  `<div class="field"><label>${P.label} key <a href="${P.keys}" target="_blank" rel="noopener" style="float:right;font-size:11px;color:var(--pink-dark);font-weight:600;text-decoration:none">Get a key ↗</a></label><div style="display:flex;gap:8px"><input type="text" class="secret" id="aiKey_${p}" placeholder="${P.hint}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" style="flex:1;min-width:0"><button type="button" class="btn ghost" id="aiPaste_${p}" style="flex:none;padding:10px 14px;margin:0">📋 粘贴</button></div><div class="hint" id="aiNote_${p}"></div></div>`).join("");
 document.getElementById("aiFirst").value=AI.first;
-for(const p in AI_PROVIDERS)document.getElementById("aiKey_"+p).value=AI.keys[p]||"";
+/* what's in the box → the key itself (also when a whole line or file such as OPENAI_API_KEY="sk-…" was pasted) */
+function aiPickKey(p,v){
+  const re={claude:/sk-ant-[\w-]{10,}/,openai:/sk-(?!ant-)[\w-]{10,}/,gemini:/(?:AIza|AQ\.)[\w.-]{10,}/}[p];
+  return (re.exec(v)||[])[0]||v.replace(/[^\x21-\x7e]/g,"");
+}
+function aiKeyNote(p){ // instant feedback under the box
+  const k=AI.keys[p], n=document.getElementById("aiNote_"+p), P=AI_PROVIDERS[p]; let bad="";
+  if(!k){n.textContent="";return;}
+  const other=/^sk-ant-/.test(k)?"claude":/^(AIza|AQ\.)/.test(k)?"gemini":/^sk-/.test(k)?"openai":"";
+  if(other&&other!==p)bad="this looks like a "+AI_PROVIDERS[other].label+" key; put it in that box.";
+  else if(!other&&p==="openai")bad="an OpenAI API key starts with sk-. A Codex / ChatGPT sign-in token doesn't work here; tap “Get a key”.";
+  else if(!other&&p==="claude")bad="a Claude API key starts with sk-ant-.";
+  n.innerHTML=bad?"<span style=\"color:var(--red)\">⚠️ "+esc(bad)+"</span>":"✓ Saved · "+k.length+" characters, ends in …"+esc(k.slice(-4));
+}
+for(const p in AI_PROVIDERS){
+  const box=document.getElementById("aiKey_"+p); box.value=AI.keys[p]||""; aiKeyNote(p);
+  box.oninput=()=>{saveAi();aiKeyNote(p);};
+  document.getElementById("aiPaste_"+p).onclick=async()=>{
+    let t=""; try{t=(await navigator.clipboard.readText()).trim();}
+    catch(_){document.getElementById("aiNote_"+p).textContent="The browser didn't allow reading the clipboard. Long-press the box and choose Paste, or allow clipboard access for this site.";box.focus();return;}
+    if(!t){document.getElementById("aiNote_"+p).textContent="The clipboard is empty. Copy the key again, then tap 粘贴.";return;}
+    box.value=aiPickKey(p,t); box.oninput();
+  };
+}
 function saveAi(){
   AI={first:document.getElementById("aiFirst").value,keys:{}};
-  for(const p in AI_PROVIDERS){const k=document.getElementById("aiKey_"+p).value.replace(/[^\x21-\x7e]/g,""); if(k)AI.keys[p]=k;}
+  for(const p in AI_PROVIDERS){const k=aiPickKey(p,document.getElementById("aiKey_"+p).value); if(k)AI.keys[p]=k;}
   try{localStorage.setItem("aiConfig",JSON.stringify(AI));}catch(_){}
   updateAiUI();
 }
