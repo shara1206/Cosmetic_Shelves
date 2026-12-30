@@ -67,6 +67,8 @@
   .gcell .gname{position:absolute;left:0;right:0;bottom:0;background:linear-gradient(180deg,transparent,rgba(0,0,0,.62));color:#fff;font-size:10px;line-height:1.2;padding:12px 6px 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .empty{text-align:center;color:var(--muted);padding:50px 20px}
   .empty .big{font-size:44px;margin-bottom:10px}
+  .welcome{text-align:left;max-width:420px;margin:0 auto;color:var(--ink);font-size:14px;line-height:1.55}
+  .welcome p{margin:0 0 12px}
   /* fab */
   .fab{position:fixed;right:18px;bottom:18px;width:58px;height:58px;border-radius:50%;
     background:var(--pink);color:#fff;border:none;font-size:30px;box-shadow:0 6px 18px rgba(180,90,120,.4);
@@ -385,13 +387,18 @@
     </div>
     <div class="hint" id="menuStatus" style="margin-top:10px"></div>
 
-    <h2 style="margin-top:22px">✨ 智能识别 · AI recognition</h2>
-    <div class="hint" style="margin-bottom:10px">Take a product photo and AI fills in brand, name and type; it also reads the date/lot photo and imported screenshots. Paste one key or all three. If the first choice fails, the next key is tried, then the offline reader.</div>
+    <h2 id="aiHead" style="margin-top:22px">✨ 智能识别 · AI recognition</h2>
+    <div class="hint" style="margin-bottom:10px">Take a product photo and AI fills in brand, name and type; it also reads the date/lot photo and imported screenshots. One key is enough; with more, if the first choice fails, the next key is tried, then the offline reader.</div>
     <div class="field"><label>Use first</label><select id="aiFirst"></select></div>
     <div id="aiKeys"></div>
     <div class="row2"><button class="btn primary" id="aiSave" style="margin-bottom:0">Save &amp; check keys</button></div>
     <div class="hint" id="aiStatus" style="margin-top:8px"></div>
     <div class="hint">Keys stay on this phone only: not in backups, not in the app's code. When you use this, the photo is sent to that AI company and billed to your key, so set a monthly spending limit there.</div>
+
+    <h2 style="margin-top:22px">💌 分享给朋友 · Share the app</h2>
+    <div class="hint" style="margin-bottom:10px">Sends only the app link. Your friend starts with an empty shelf and uses their own key; they can't see your products, photos or keys.</div>
+    <div class="row2"><button class="btn primary" id="shareApp" style="margin-bottom:0">💌 Share link</button></div>
+    <div class="hint" id="shareStatus" style="margin-top:8px"></div>
 
     <h2 style="margin-top:22px">✂️ 抠图 · Remove backgrounds</h2>
     <div class="hint" id="bcInfo" style="margin-bottom:10px"></div>
@@ -458,7 +465,7 @@
 <script src="https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js" integrity="sha384-BzBxP10ZE72aitqj5UMmUsbKFliP/DZqA8Wq+BNNhlIJDGoEd1tpkMYXOg9+n6sB" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js" integrity="sha384-GJqSu7vueQ9qN0E9yLPb3Wtpd7OrgK8KmYzC8T1IysG1bcvxvIO4qtYR/D3A991F" crossorigin="anonymous"></script>
 <script>
-const APP_VERSION="2026.12.30b"; // bump together with CACHE in sw.js when you change the app
+const APP_VERSION="2026.12.30c"; // bump together with CACHE in sw.js when you change the app
 /* ---------- data model ---------- */
 const CATEGORIES = ["Skincare","Makeup","Haircare","Fragrance","Body","Tools"];
 const SKIN_TYPES = ["Cleanser","Toner","Essence","Serum","Ampoule","Moisturizer / Cream",
@@ -657,8 +664,8 @@ function renderList(){
   const list=document.getElementById("list");
   if(!arr.length){
     const inTab=ITEMS.some(it=>statusOf(it)===TAB);
-    const msg=!ITEMS.length?"No products yet.<br>Tap + to add your first one."
-      :inTab?"No matches."
+    if(!ITEMS.length){list.innerHTML=welcomeHtml();document.getElementById("welcomeAi").onclick=()=>{document.getElementById("menuBtn").click();document.getElementById("aiHead").scrollIntoView();};return;}
+    const msg=inTab?"No matches."
       :TAB==="finished"?"Nothing finished yet.<br>Open a product and tap “Finished” when you use it up."
       :TAB==="open"?"Nothing in use.<br>Open an unopened product and tap “Start using”."
       :"No unopened products.";
@@ -677,6 +684,19 @@ function renderList(){
       </div></div>`;
   }).join("");
   list.querySelectorAll(".item").forEach(el=>el.onclick=()=>showDetail(el.dataset.id));
+}
+/* first open (you, or a friend who got the link) */
+function welcomeHtml(){
+  const ua=navigator.userAgent, installed=matchMedia("(display-mode: standalone)").matches||navigator.standalone===true;
+  const install=/MicroMessenger/i.test(ua)?"⚠️ <b>先用浏览器打开 · Open in your browser first.</b> 微信里保存的产品可能会丢。点右上角 ⋯，选“在浏览器打开”。"
+    :installed?""
+    :/iPhone|iPad|iPod/.test(ua)?"📲 <b>先添加到主屏幕 · Add to Home Screen first.</b> Tap Share, then “Add to Home Screen”, and add products from there. Safari can clear a website's data after a week without visits, and the Home Screen app keeps its own separate shelf."
+    :"📲 <b>添加到主屏幕 · Install it.</b> Open the browser menu and choose “Install app” or “Add to Home screen”.";
+  return `<div class="empty"><div class="big">🧴</div><div class="welcome">
+    ${install?"<p>"+install+"</p>":""}
+    <p>➕ <b>添加产品 · Add a product.</b> Tap + and take a photo.</p>
+    <p>✨ <b>智能识别（可选）· AI fill-in (optional).</b> Add your own Claude, Gemini, GPT or other API key and photos fill in brand and name. <button type="button" id="welcomeAi" style="border:none;background:none;padding:0;font:inherit;color:var(--pink-dark);font-weight:600;cursor:pointer">Set it up ›</button></p>
+    <p>🔒 <b>只存在你的手机上 · Stays on your phone.</b> No account and no cloud, so make a backup in ⚙ now and then.</p></div></div>`;
 }
 /* gallery grouped by type (skincare type, else category) with a count per group */
 function renderGallery(list,arr){
@@ -1020,6 +1040,7 @@ document.addEventListener("keydown",e=>{if(e.key==="Escape")document.querySelect
 document.getElementById("appVer").textContent=APP_VERSION;
 (async function init(){
   await openDB(); buildSelects(); ITEMS=await allItems(); refresh(); updateBackupUI();
+  if(ITEMS.length&&navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{}); // ask the browser not to clear the shelf
 })();
 
 /* ================= PHASE 2: barcode scan + lookup + OCR ================= */
@@ -1223,7 +1244,7 @@ async function geminiExtractProduct(text){
   }catch(e){return null;}
 }
 
-/* ================= AI recognition (your own Claude / Gemini / OpenAI key) =================
+/* ================= AI recognition (your own Claude / Gemini / OpenAI / other key) =================
    Keys live only in localStorage: exportJson() writes ITEMS, so they never reach a backup. */
 const AI_PROVIDERS={
   claude:{label:"Claude",model:"claude-opus-5-6",hint:"sk-ant-…",keys:"https://platform.claude.com/settings/keys",
@@ -1259,14 +1280,58 @@ const AI_PROVIDERS={
         text:{format:{type:"json_schema",name:"result",strict:true,schema}}});
       if(j.status!=="completed")throw new Error("no usable answer ("+j.status+")");
       return (j.output||[]).filter(o=>o.type==="message").flatMap(o=>o.content||[]).filter(c=>c.type==="output_text").map(c=>c.text).join("");
+    }},
+  /* any company with an OpenAI-style /chat/completions. Structured-output options differ between them, so the
+     schema goes in the prompt and the answer is parsed leniently (cleanAi checks the values afterwards). */
+  other:{get label(){return AI_OTHERS[AI.other].label;},hint:"API key",
+    headers:k=>({"authorization":"Bearer "+k}),
+    async chat(k,prompt,b64){
+      const o=aiOther(), url=aiBase(o.url);
+      if(!url)throw new Error("the address must start with https://");
+      const j=await aiFetch(url+"/chat/completions",this.headers(k),{model:o.model,
+        messages:[{role:"user",content:[{type:"image_url",image_url:{url:(AI_OTHERS[AI.other].rawImage?"":"data:image/jpeg;base64,")+b64}},{type:"text",text:prompt}]}]},120000)
+        .catch(e=>{throw e.message==="no connection"?new Error("no connection. The address may be wrong, or this company doesn't allow calls from a web page"):e;});
+      const c=(j.choices||[])[0]||{};
+      if(c.finish_reason==="length"||c.finish_reason==="content_filter")throw new Error("no usable answer ("+c.finish_reason+")");
+      const t=c.message&&c.message.content;
+      return (Array.isArray(t)?t.map(x=>x.text||"").join(""):String(t||"")).replace(/<think>[\s\S]*?<\/think>/g,"");
+    },
+    async ask(k,prompt,b64,schema){
+      const t=await this.chat(k,prompt+"\nReply with one JSON object only, no other text, matching this JSON Schema:\n"+JSON.stringify(schema),b64);
+      return t.slice(t.indexOf("{"),t.lastIndexOf("}")+1);
+    },
+    async test(k){ // one tiny request: proves the address, key and model, and that the model really sees photos
+      const c=document.createElement("canvas"); c.width=320; c.height=160;
+      const x=c.getContext("2d"); x.fillStyle="#fff"; x.fillRect(0,0,320,160); x.fillStyle="#000"; x.font="bold 100px sans-serif"; x.fillText("472",70,115);
+      const t=await this.chat(k,"What number is in this picture? Reply with the number only.",c.toDataURL("image/jpeg",0.9).split(",")[1]);
+      if(!/472/.test(t))throw new Error("the key works, but this model couldn't read a test photo. Pick a model that accepts images");
     }}
 };
-let AI={first:"claude",keys:{}};
-try{const a=JSON.parse(localStorage.getItem("aiConfig")||"{}"); AI={first:AI_PROVIDERS[a.first]?a.first:"claude",keys:a.keys||{}};}catch(_){}
-function aiOrder(){return [AI.first,...Object.keys(AI_PROVIDERS).filter(p=>p!==AI.first)].filter(p=>AI.keys[p]);}
+/* model names come from each company's docs (Dec 2026) and stay editable, because they get renamed */
+const AI_OTHERS={
+  openrouter:{label:"OpenRouter",url:"https://openrouter.ai/api/v1",model:"google/gemini-3.8-flash",keys:"https://openrouter.ai/settings/keys"},
+  deepseek:{label:"DeepSeek",url:"https://api.deepseek.com",model:"deepseek-flash",keys:"https://platform.deepseek.com/api_keys"},
+  grok:{label:"Grok",url:"https://api.x.ai/v1",model:"grok-4.7",keys:"https://console.x.ai"},
+  qwen:{label:"通义千问 Qwen",url:"https://dashscope.aliyuncs.com/compatible-mode/v1",model:"qwen3-vl-plus",keys:"https://bailian.console.aliyun.com",unsure:true},
+  kimi:{label:"Kimi",url:"https://api.moonshot.cn/v1",model:"kimi-k3.1-pro",keys:"https://platform.kimi.com",unsure:true},
+  glm:{label:"智谱 GLM",url:"https://open.bigmodel.cn/api/paas/v4",model:"glm-5v-turbo",keys:"https://open.bigmodel.cn",rawImage:true,unsure:true},
+  custom:{label:"Custom",url:"",model:"",keys:""}
+};
+/* AI.keys = Claude/Gemini/GPT keys. AI.others = {company:{key,url,model}}: each company keeps its own key,
+   so switching company never sends one company's key to another. AI.other = the company in use. */
+let AI={first:"claude",keys:{},other:"openrouter",others:{}};
+try{const a=JSON.parse(localStorage.getItem("aiConfig")||"{}");
+  AI={first:AI_PROVIDERS[a.first]?a.first:"claude",keys:a.keys||{},other:AI_OTHERS[a.other]?a.other:"openrouter",others:a.others||{}};}catch(_){}
+function aiOther(){const d=AI_OTHERS[AI.other], o=AI.others[AI.other]||{}; return {key:o.key||"",url:o.url||d.url,model:o.model||d.model};}
+function aiBase(v){ // "" unless it's safe to send a key there
+  v=String(v||"").trim().replace(/\/+$/,"").replace(/\/chat\/completions$/,""); if(v&&!/^[a-z]+:\/\//i.test(v))v="https://"+v;
+  try{const u=new URL(v); return u.protocol==="https:"||u.protocol==="http:"&&/^(localhost|127\.0\.0\.1)$/.test(u.hostname)?v:"";}catch(_){return "";}
+}
+function aiKey(p){if(p!=="other")return AI.keys[p]||""; const o=aiOther(); return o.url&&o.model?o.key:"";}
+function aiOrder(){return [AI.first,...Object.keys(AI_PROVIDERS).filter(p=>p!==AI.first)].filter(aiKey);}
 function aiOn(){return aiOrder().length>0;}
-async function aiFetch(url,headers,body){ // body → POST, none → GET. Throws an Error with a message fit for the screen
-  const ctl=new AbortController(), t=setTimeout(()=>ctl.abort(),60000);
+async function aiFetch(url,headers,body,ms){ // body → POST, none → GET. Throws an Error with a message fit for the screen
+  const ctl=new AbortController(), t=setTimeout(()=>ctl.abort(),ms||60000);
   try{
     let res;
     try{res=await fetch(url,{method:body?"POST":"GET",cache:"no-store",signal:ctl.signal,
@@ -1274,7 +1339,7 @@ async function aiFetch(url,headers,body){ // body → POST, none → GET. Throws
     catch(e){throw new Error(ctl.signal.aborted?"took too long":"no connection");}
     const j=await res.json().catch(()=>null);
     if(res.ok&&j)return j;
-    const m=String((j&&j.error&&j.error.message)||"").slice(0,160);
+    const m=String((j&&(j.error&&j.error.message||typeof j.error==="string"&&j.error||j.message))||"").slice(0,160);
     if(res.status===401||/api key not valid/i.test(m))throw new Error("key was not accepted");
     if(res.status===429)throw new Error("quota or rate limit reached");
     throw new Error("error "+res.status+(m?": "+m:""));
@@ -1321,7 +1386,7 @@ async function aiRead(kind,dataURL){
   for(const p of aiOrder()){
     const P=AI_PROVIDERS[p];
     try{
-      const d=JSON.parse(await P.ask(AI.keys[p],t.prompt,b64,t.schema));
+      const d=JSON.parse(await P.ask(aiKey(p),t.prompt,b64,t.schema));
       if(!d||typeof d!=="object")throw new Error("no usable answer");
       return done(kind==="screenshot"?d:cleanAi(d),P.label);
     }catch(e){fails.push(P.label+": "+(e instanceof SyntaxError?"unreadable answer":e.message));}
@@ -1367,26 +1432,31 @@ function applyAiDates(d,by){ // "" when nothing was found
 }
 /* ---- settings ---- */
 function updateAiUI(){document.getElementById("ocrNameBtn").textContent=aiOn()?"✨ 智能识别 · Fill in from product photo":"🔎 Read product name from photo";}
-document.getElementById("aiFirst").innerHTML=Object.entries(AI_PROVIDERS).map(([p,P])=>`<option value="${p}">${P.label}</option>`).join("");
+document.getElementById("aiFirst").innerHTML=Object.entries(AI_PROVIDERS).map(([p,P])=>`<option value="${p}">${p==="other"?"其他 · Other":P.label}</option>`).join("");
 document.getElementById("aiKeys").innerHTML=Object.entries(AI_PROVIDERS).map(([p,P])=>
-  `<div class="field"><label>${P.label} key <a href="${P.keys}" target="_blank" rel="noopener" style="float:right;font-size:11px;color:var(--pink-dark);font-weight:600;text-decoration:none">Get a key ↗</a></label><div style="display:flex;gap:8px"><input type="text" class="secret" id="aiKey_${p}" placeholder="${P.hint}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" style="flex:1;min-width:0"><button type="button" class="btn ghost" id="aiPaste_${p}" style="flex:none;padding:10px 14px;margin:0">📋 粘贴</button></div><div class="hint" id="aiNote_${p}"></div></div>`).join("");
+  (p==="other"?`<div class="field"><label>其他 · Other company</label><select id="aiOther">${Object.entries(AI_OTHERS).map(([o,O])=>`<option value="${o}">${o==="custom"?"自定义 · Custom (OpenAI-compatible)":O.label}</option>`).join("")}</select><div class="hint" id="aiOtherHint"></div></div>
+  <div class="field"><label>Address (base URL)</label><input type="url" id="aiUrl" placeholder="https://…/v1" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></div>
+  <div class="field"><label>Model (must accept images)</label><input type="text" id="aiModel" placeholder="model name" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></div>`:"")+
+  `<div class="field"><label><span id="aiLabel_${p}">${P.label}</span> key <a id="aiGet_${p}" href="${P.keys||"#"}" target="_blank" rel="noopener" style="float:right;font-size:11px;color:var(--pink-dark);font-weight:600;text-decoration:none">Get a key ↗</a></label><div style="display:flex;gap:8px"><input type="text" class="secret" id="aiKey_${p}" placeholder="${P.hint}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" style="flex:1;min-width:0"><button type="button" class="btn ghost" id="aiPaste_${p}" style="flex:none;padding:10px 14px;margin:0">📋 粘贴</button></div><div class="hint" id="aiNote_${p}"></div></div>`).join("");
 document.getElementById("aiFirst").value=AI.first;
 /* what's in the box → the key itself (also when a whole line or file such as OPENAI_API_KEY="sk-…" was pasted) */
 function aiPickKey(p,v){
+  if(p==="other")return (/=\s*["']?([\x21-\x7e]{8,}?)["']?\s*$/.exec(v)||[])[1]||v.replace(/[^\x21-\x7e]/g,"");
   const re={claude:/sk-ant-[\w-]{10,}/,openai:/sk-(?!ant-)[\w-]{10,}/,gemini:/(?:AIza|AQ\.)[\w.-]{10,}/}[p];
   return (re.exec(v)||[])[0]||v.replace(/[^\x21-\x7e]/g,"");
 }
 function aiKeyNote(p){ // instant feedback under the box
-  const k=AI.keys[p], n=document.getElementById("aiNote_"+p), P=AI_PROVIDERS[p]; let bad="";
+  const k=p==="other"?aiOther().key:AI.keys[p], n=document.getElementById("aiNote_"+p), P=AI_PROVIDERS[p]; let bad="";
   if(!k){n.textContent="";return;}
   const other=/^sk-ant-/.test(k)?"claude":/^(AIza|AQ\.)/.test(k)?"gemini":/^sk-/.test(k)?"openai":"";
-  if(other&&other!==p)bad="this looks like a "+AI_PROVIDERS[other].label+" key; put it in that box.";
+  if(p==="other")bad=/^sk-ant-|^AIza/.test(k)&&AI.other!=="custom"?"this looks like a "+AI_PROVIDERS[other].label+" key; put it in that box.":"";
+  else if(other&&other!==p)bad="this looks like a "+AI_PROVIDERS[other].label+" key; put it in that box.";
   else if(!other&&p==="openai")bad="an OpenAI API key starts with sk-. A Codex / ChatGPT sign-in token doesn't work here; tap “Get a key”.";
   else if(!other&&p==="claude")bad="a Claude API key starts with sk-ant-.";
   n.innerHTML=bad?"<span style=\"color:var(--red)\">⚠️ "+esc(bad)+"</span>":"✓ Saved · "+k.length+" characters, ends in …"+esc(k.slice(-4));
 }
 for(const p in AI_PROVIDERS){
-  const box=document.getElementById("aiKey_"+p); box.value=AI.keys[p]||""; aiKeyNote(p);
+  const box=document.getElementById("aiKey_"+p); if(p!=="other"){box.value=AI.keys[p]||""; aiKeyNote(p);}
   box.oninput=()=>{saveAi();aiKeyNote(p);};
   document.getElementById("aiPaste_"+p).onclick=async()=>{
     let t=""; try{t=(await navigator.clipboard.readText()).trim();}
@@ -1396,21 +1466,45 @@ for(const p in AI_PROVIDERS){
   };
 }
 function saveAi(){
-  AI={first:document.getElementById("aiFirst").value,keys:{}};
-  for(const p in AI_PROVIDERS){const k=aiPickKey(p,document.getElementById("aiKey_"+p).value); if(k)AI.keys[p]=k;}
+  AI.first=document.getElementById("aiFirst").value; AI.keys={};
+  const d=AI_OTHERS[AI.other], url=document.getElementById("aiUrl").value.trim(), model=document.getElementById("aiModel").value.trim();
+  AI.others[AI.other]={key:aiPickKey("other",document.getElementById("aiKey_other").value),url:url===d.url?"":url,model:model===d.model?"":model}; // "" = follow the app's default
+  for(const p in AI_PROVIDERS){if(p==="other")continue; const k=aiPickKey(p,document.getElementById("aiKey_"+p).value); if(k)AI.keys[p]=k;}
   try{localStorage.setItem("aiConfig",JSON.stringify(AI));}catch(_){}
   updateAiUI();
 }
 document.getElementById("aiFirst").onchange=saveAi;
+function showOther(){
+  const d=AI_OTHERS[AI.other], o=aiOther(), get=document.getElementById("aiGet_other");
+  document.getElementById("aiOther").value=AI.other; document.getElementById("aiUrl").value=o.url; document.getElementById("aiModel").value=o.model;
+  document.getElementById("aiKey_other").value=o.key; document.getElementById("aiLabel_other").textContent=d.label;
+  get.style.display=d.keys?"":"none"; get.href=d.keys||"#";
+  document.getElementById("aiOtherHint").textContent=AI.other==="custom"?"Your key and photos go to the address you enter, so only use one you trust."
+    :d.unsure?"This company may not allow calls from a web page. “Save & check keys” will tell you; if it fails, OpenRouter offers many companies' models.":"";
+  aiKeyNote("other");
+}
+document.getElementById("aiOther").onchange=e=>{AI.other=e.target.value;showOther();saveAi();};
+for(const id of ["aiUrl","aiModel"])document.getElementById(id).oninput=()=>saveAi();
+showOther();
 document.getElementById("aiSave").onclick=async()=>{
   saveAi(); const s=document.getElementById("aiStatus"), on=aiOrder();
+  if(aiOther().key&&!aiKey("other")){s.textContent="⚠️ "+AI_PROVIDERS.other.label+": fill in the address and the model too.";return;}
   if(!on.length){s.textContent="No keys saved. The app uses the offline reader.";return;}
   s.textContent="Checking…";
   const out=await Promise.all(on.map(async p=>{ const P=AI_PROVIDERS[p]; // listing models is free and proves the key works
-    try{await aiFetch(P.check,P.headers(AI.keys[p]));return "✓ "+P.label+" key works";}catch(e){return "⚠️ "+P.label+": "+esc(e.message);} }));
+    try{await (P.test?P.test(aiKey(p)):aiFetch(P.check,P.headers(aiKey(p))));return "✓ "+esc(P.label)+(P.test?" works and can read photos":" key works");}catch(e){return "⚠️ "+P.label+": "+esc(e.message);} }));
   s.innerHTML=out.join("<br>");
 };
 updateAiUI();
+/* ---- share the app (link only, never data) ---- */
+document.getElementById("shareApp").onclick=async()=>{
+  const s=document.getElementById("shareStatus"), url=location.origin+location.pathname.replace(/index\.html$/,"");
+  if(navigator.share){
+    try{await navigator.share({title:"Skincare Shelves",text:"护肤品/化妆品保质期小本本 🧴",url});return;}
+    catch(e){if(e.name==="AbortError")return;}
+  }
+  try{await navigator.clipboard.writeText(url);s.textContent="✓ Link copied. Paste it to your friend.";}catch(_){s.textContent=url;}
+};
 
 /* ---- OCR the PRODUCT photo to guess the name/brand (fallback) ---- */
 async function readProductPhoto(auto,tries){
